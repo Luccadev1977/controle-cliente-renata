@@ -16,6 +16,7 @@ Para atualizar apenas essa página estática após salvar suas alterações na `
 - Painel lateral com todos os dados, edição com controle de versão, status, observações com autoria e histórico. As alterações e a auditoria são gravadas na mesma transação.
 - Fotografias privadas com pré-visualização, recorte e processamento sem EXIF, além de arquivamento, restauração e exclusão condicionada à liberação individual de retenção.
 - Fotografia opcional no cadastro inicial, prévia contínua com controles circulares e andamento livre, persistente e editável. Veja o [roteiro de foto e andamento](docs/foto-andamento.md) antes de publicar esta atualização.
+- Telefone / WhatsApp opcional no cadastro e nos detalhes privados, edição com autorização e link de conversa somente para celular válido. Consulte o [roteiro de telefone e suas verificações](docs/telefone-whatsapp.md).
 - Interface em português, com layout para computador e celular, foco visível e navegação por teclado.
 
 ## Executar localmente

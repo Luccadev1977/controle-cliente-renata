@@ -11,7 +11,12 @@ import { featureDatabase, asRole } from "../database-fixture.mjs";
 // sintéticos e PostgreSQL descartável; não carrega credenciais ou dados reais.
 test("API real de cadastro com foto e andamento contra Supabase HTTP sintético",async t=>{
   const db=await featureDatabase();t.after(()=>db.close());
-  for(const name of ["20261107135415_clientes_documentos_fotos_arquivo.sql","20261108183508_andamento_foto_cadastro.sql"])await db.exec(await readFile(new URL("../../supabase/migrations/"+name,import.meta.url),"utf8"));
+  for(const name of ["20261107135415_clientes_documentos_fotos_arquivo.sql","20261108183508_andamento_foto_cadastro.sql","20261130151841_clientes_telefone_whatsapp.sql"])await db.exec(await readFile(new URL("../../supabase/migrations/"+name,import.meta.url),"utf8"));
+  // Cada cenário tem sua própria janela de tentativas no banco descartável.
+  t.beforeEach(()=>db.exec('truncate renata_privado.tentativas'));
+  // PGlite tem uma sessão: não sobrepor papéis/JWT entre conexões HTTP.
+  let queue=Promise.resolve();
+  const system=fn=>{const result=queue.then(()=>asRole(db,'service_role',undefined,undefined,fn));queue=result.catch(()=>{});return result;};
   const blobs=new Map();let failCommit=false;let uploadCalls=0;
   const rpc={adv_limitar_tentativas:["p_chave","p_janela_segundos","p_maximo"],adv_cadastro_foto_preparar:["p_envio","p_hash"],adv_registrar_cliente:["p_dados","p_envio","p_hash"],adv_registrar_cliente_com_foto:["p_dados","p_envio","p_hash"],adv_storage_recolher:["p_cliente"],adv_storage_concluir:["p_ids","p_tokens"],adv_storage_finalizar_exclusoes:["p_cliente"],adv_storage_pendentes:["p_cliente"],adv_cadastro_fotos_limpar:[]};
   const backend=http.createServer(async(req,res)=>{
@@ -23,12 +28,16 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
       if(req.method==="POST"&&Object.hasOwn(rpc,fn)){
         if(failCommit&&fn==="adv_registrar_cliente_com_foto"){failCommit=false;return respond(503,{message:"Falha sintética de rede."});}
         const data=JSON.parse(buffer.toString());const keys=rpc[fn];
+        if(fn==='adv_registrar_cliente'||fn==='adv_registrar_cliente_com_foto'){
+          assert.equal(typeof data.p_dados.telefone,'string');
+          if(data.p_dados.telefone)assert.match(data.p_dados.telefone,/^\d{10,11}$/);
+        }
         const table=fn==="adv_storage_recolher";
-        const result=await asRole(db,"service_role",undefined,undefined,()=>db.query(`${table?"select * from":"select"} public.${fn}(${keys.map((_,i)=>"$"+(i+1)).join(",")})${table?"":" as result"}`,keys.map(k=>data[k])));
+        const result=await system(()=>db.query(`${table?"select * from":"select"} public.${fn}(${keys.map((_,i)=>"$"+(i+1)).join(",")})${table?"":" as result"}`,keys.map(k=>data[k])));
         return respond(200,table?result.rows:result.rows[0].result);
       }
       if(req.method==="DELETE"&&req.url==="/storage/v1/object/fotos-clientes"){
-        const {prefixes}=JSON.parse(buffer.toString());for(const key of prefixes){blobs.delete(key);await asRole(db,"service_role",undefined,undefined,()=>db.query("delete from storage.objects where bucket_id='fotos-clientes' and name=$1",[key]));}
+        const {prefixes}=JSON.parse(buffer.toString());for(const key of prefixes){blobs.delete(key);await system(()=>db.query("delete from storage.objects where bucket_id='fotos-clientes' and name=$1",[key]));}
         return respond(200,prefixes.map(name=>({name})));
       }
       const prefix="/storage/v1/object/fotos-clientes/";
@@ -36,7 +45,7 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
         uploadCalls++;const key=decodeURIComponent(req.url.slice(prefix.length));
         if(blobs.has(key))return respond(409,{error:"Duplicate",message:"Object already exists",statusCode:409});
         const meta=await sharp(buffer).metadata();assert.equal(meta.format,"webp");assert.deepEqual([meta.width,meta.height],[768,768]);assert.equal(meta.exif,undefined);
-        const inserted=await asRole(db,"service_role",undefined,undefined,()=>db.query("insert into storage.objects(bucket_id,name) values('fotos-clientes',$1) on conflict(bucket_id,name) do nothing returning id",[key]));
+        const inserted=await system(()=>db.query("insert into storage.objects(bucket_id,name) values('fotos-clientes',$1) on conflict(bucket_id,name) do nothing returning id",[key]));
         if(!inserted.rows.length)return respond(409,{error:"Duplicate",message:"Object already exists",statusCode:409});
         blobs.set(key,buffer);
         return respond(200,{Key:"fotos-clientes/"+key,Id:randomUUID()});
@@ -52,15 +61,23 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
   let ready=false;for(let i=0;i<100;i++){try{ready=(await fetch(origin)).ok;if(ready)break;}catch{}await new Promise(resolve=>setTimeout(resolve,100));}assert(ready,"Servidor local não iniciou.");
   const post=body=>fetch(origin+"/api/cadastro",{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
   const input={nome:"Pessoa Sintética",endereco:"Rua sintética",rg:"",cpf:"",nome_social:"",filiacao:"Filiação sintética",nacionalidade:"Brasileira",cidade_nascimento:"São Paulo",tipo_caso:"administrativo",caso_juridico:"Relato jurídico sintético.",andamento_caso:""};
+  await t.test("telefone ausente, vazio, fixo e celular persistem; resposta pública não expõe o número",async()=>{
+    for(const [telefone,expected] of [[undefined,null],['',null],['(11) 2345-6789','1123456789'],['+55 (11) 99999-0000','11999990000']]){
+      const envio=randomUUID();const r=await post({...input,telefone,envio});assert.equal(r.status,201);assert.deepEqual(Object.keys(await r.json()),['message']);
+      const row=(await db.query('select telefone from adv_clientes where envio_id=$1',[envio])).rows[0];assert.equal(row.telefone,expected);
+    }
+    const envio=randomUUID();const invalid=await post({...input,telefone:'123',envio});assert.equal(invalid.status,422);
+    assert.equal((await db.query('select count(*)::int as n from adv_clientes where envio_id=$1',[envio])).rows[0].n,0);
+  });
   await t.test("sem foto, texto extenso e parágrafos persistem sem truncamento",async()=>{
     for(const text of ["","Curto.","  Primeiro.\n\n"+"Atualização. ".repeat(30000)+"\nÚltimo.\n"]){const envio=randomUUID();const r=await post({...input,envio,andamento_caso:text});assert.equal(r.status,201);const row=(await db.query("select foto_path,andamento_caso from adv_clientes where envio_id=$1",[envio])).rows[0];assert.equal(row.andamento_caso,text||null);assert.equal(row.foto_path,null);assert.equal(blobs.size,0);}
   });
   await t.test("upload e cadastro sobrevivem à perda da resposta sem duplicar cliente ou foto",async()=>{
-    const image=(await sharp({create:{width:100,height:80,channels:3,background:"#acbdce"}}).png().toBuffer()).toString("base64");const envio=randomUUID();const data={...input,envio,image,andamento_caso:"Andamento com foto.\n\nOutro parágrafo."};
+    const image=(await sharp({create:{width:100,height:80,channels:3,background:"#acbdce"}}).png().toBuffer()).toString("base64");const envio=randomUUID();const data={...input,telefone:'(11) 99999-0000',envio,image,andamento_caso:"Andamento com foto.\n\nOutro parágrafo."};
     failCommit=true;assert.equal((await post(data)).status,503);assert.equal(blobs.size,1);assert.equal((await db.query("select count(*)::int as n from adv_clientes where envio_id=$1",[envio])).rows[0].n,0);
     assert.equal((await db.query("select count(*)::int as n from renata_privado.storage_limpezas where concluida_em is null")).rows[0].n,1);
     for(let i=0;i<2;i++){const r=await post(data);assert.equal(r.status,201);const body=await r.json();assert.deepEqual(Object.keys(body),["message"]);}
-    const rows=(await db.query("select foto_path,andamento_caso from adv_clientes where envio_id=$1",[envio])).rows;assert.equal(rows.length,1);assert.equal(rows[0].andamento_caso,data.andamento_caso);assert(blobs.has(rows[0].foto_path));assert.equal(blobs.size,1);assert.equal(uploadCalls,2);
+    const rows=(await db.query("select foto_path,andamento_caso,telefone from adv_clientes where envio_id=$1",[envio])).rows;assert.equal(rows.length,1);assert.equal(rows[0].andamento_caso,data.andamento_caso);assert.equal(rows[0].telefone,'11999990000');assert(blobs.has(rows[0].foto_path));assert.equal(blobs.size,1);assert.equal(uploadCalls,2);
     assert.equal((await db.query("select count(*)::int as n from renata_privado.storage_limpezas where concluida_em is null")).rows[0].n,0);
   });
   await t.test("arquivo falso é recusado antes de gravar qualquer objeto",async()=>{
