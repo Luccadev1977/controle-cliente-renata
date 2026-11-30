@@ -50,13 +50,13 @@ test('telefone: migração, persistência, RPCs e RLS em PostgreSQL isolado', as
     await assert.rejects(insert('00123'),/Telefone brasileiro inválido/);
   });
   await t.test('cadastro com foto conserva associação e compensação',async()=>{
-    await system(async()=>{
+    for(const phone of [null,'1123456789','11999990000']) await system(async()=>{
       const envio=randomUUID(),hash='b'.repeat(64);
       const op=(await db.query('select adv_cadastro_foto_preparar($1,$2) as op',[envio,hash])).rows[0].op;
       await db.query("insert into storage.objects(bucket_id,name) values('fotos-clientes',$1)",[op.path]);
-      await db.query('select adv_registrar_cliente_com_foto($1,$2,$3)',[{...data,telefone:'11999990000'},envio,hash]);
+      await db.query('select adv_registrar_cliente_com_foto($1,$2,$3)',[{...data,telefone:phone},envio,hash]);
       const row=(await db.query('select telefone,foto_path from adv_clientes where envio_id=$1',[envio])).rows[0];
-      assert.equal(row.telefone,'11999990000');assert.equal(row.foto_path,op.path);
+      assert.equal(row.telefone,phone);assert.equal(row.foto_path,op.path);
       assert.equal((await db.query('select count(*)::int as n from renata_privado.storage_limpezas where foto_path=$1',[op.path])).rows[0].n,0);
     });
   });
@@ -78,7 +78,10 @@ test('telefone: migração, persistência, RPCs e RLS em PostgreSQL isolado', as
       assert.equal((await db.query("update adv_clientes set telefone='11999990000' returning id")).rows.length,0);
     });
     await db.query('update adv_advogados set ativo=false where auth_user_id=$1',[user]);
-    assert.equal((await asRole(db,'authenticated',user,session,()=>db.query('select telefone from adv_clientes'))).rows.length,0);
+    await asRole(db,'authenticated',user,session,async()=>{
+      assert.equal((await db.query('select telefone from adv_clientes')).rows.length,0);
+      assert.equal((await db.query("update adv_clientes set telefone='11999990000' returning id")).rows.length,0);
+    });
     await asRole(db,'anon',undefined,undefined,()=>assert.rejects(db.query('select telefone from adv_clientes'),/permission denied/));
     for(const role of ['anon','authenticated']) await asRole(db,role,user,session,async()=>{
       for(const fn of ['adv_registrar_cliente','adv_registrar_cliente_com_foto']) await assert.rejects(db.query(`select ${fn}($1,$2,$3)`,[data,randomUUID(),'a'.repeat(64)]),/permission denied/);

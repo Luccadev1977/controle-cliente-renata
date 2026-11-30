@@ -1,17 +1,16 @@
 # Telefone / WhatsApp
 
-Esta atualização está na branch `codex/telefone-whatsapp`. A publicação em `main` e na Vercel deve aguardar a execução manual da migração e a confirmação do responsável.
+Atualização desenvolvida na branch `codex/telefone-whatsapp`. O responsável confirmou em 30/11/2026 a execução manual da migração em produção e o resultado da inspeção pós-migração: `Success. No rows returned — 0 rows`. A publicação usa a `main` e a integração automática do projeto Vercel existente.
 
 ## Conferência do banco
 
-Em 30/11/2026, a integração autenticada consultou somente catálogos de produção: não existe coluna equivalente a telefone em `public.adv_clientes`. As funções anteriores de cadastro, auditoria, validação, autorização e finalização de exclusões têm os mesmos corpos versionados. RLS está ativo; as políticas restritivas de leitura e edição e a ausência de acesso anônimo foram conferidas. Nenhum cadastro, conta ou objeto de fotografia foi consultado.
+Antes da migração, em 30/11/2026, a integração autenticada consultou somente catálogos de produção: não existia coluna equivalente a telefone em `public.adv_clientes`. As funções anteriores de cadastro, auditoria, validação, autorização e finalização de exclusões correspondiam aos corpos versionados. RLS estava ativo; as políticas restritivas de leitura e edição e a ausência de acesso anônimo foram conferidas. Nenhum cadastro, conta ou objeto de fotografia foi consultado. A confirmação pós-migração foi fornecida pelo responsável após executar a inspeção no SQL Editor.
 
-## Execução manual no Supabase
+## Migração aplicada no Supabase
 
-1. No projeto existente, abra o SQL Editor e revise **somente a nova migração** `supabase/migrations/20261130151841_clientes_telefone_whatsapp.sql`.
-2. Execute o arquivo inteiro uma única vez. Não reaplique as migrações anteriores. A pré-verificação interrompe se a versão anterior, as permissões ou as políticas esperadas forem incompatíveis; a transação não publica alterações parciais. Se houver erro, não remova as verificações para contorná-lo: confira o diagnóstico antes de continuar.
-3. Execute o arquivo inteiro `supabase/conferir-telefone-pendencias.sql`. É um único SELECT somente leitura, com `item`, `ok` e `detalhe`, retornando apenas pendências. Não consulta clientes nem executa funções administrativas. Zero linhas indica compatibilidade nos itens verificados; não comprova retrospectivamente a preservação de todos os dados.
-4. Confirme o resultado antes do merge e deploy. A Vercel está configurada para não publicar automaticamente esta branch. Não há nova variável de ambiente.
+- `supabase/migrations/20261130151841_clientes_telefone_whatsapp.sql` está mantida no histórico e já foi aplicada manualmente em produção. **Não reaplicar essa migração nem as anteriores no ambiente atual.** A aplicação e o deploy não executam migrações.
+- `supabase/conferir-telefone-pendencias.sql` é um único SELECT somente leitura, com `item`, `ok` e `detalhe`, retornando apenas pendências. Não consulta clientes nem executa funções administrativas. O responsável confirmou zero linhas. Esse resultado indica compatibilidade nos itens verificados; não comprova retrospectivamente a preservação de todos os dados.
+- Não há nova variável de ambiente. A branch de desenvolvimento permanece sem deploy automático; a publicação de produção ocorre após integração na `main`.
 
 O bloqueio utiliza [`git.deploymentEnabled`](https://vercel.com/docs/project-configuration/git-configuration#git.deploymentenabled), restrito ao nome desta branch; a configuração de produção continua disponível para o merge posterior.
 
@@ -41,6 +40,6 @@ Os testes usam PostgreSQL descartável, Auth e Storage sintéticos e requisiçõ
 
 Os testes de navegador exercitam 390 e 1280 px. O clique em WhatsApp é interceptado: verifica o destino exato sem enviar contatos ou mensagens a terceiros. A Data API/Auth/Storage hospedados não recebem dados de teste. Uma homologação completa contra os serviços hospedados exige ambiente de homologação separado; não insira clientes fictícios em produção.
 
-Resultado local em 30/11/2026: 97 testes automatizados, 18 testes de integração e 14 testes de navegador aprovados; TypeScript, lint e build de produção aprovados. O teste móvel de novo login apresentou um timeout em uma execução e passou na repetição completa, sem alteração da autenticação. Os cenários de cadastro usam janelas de limite de tentativas independentes no banco descartável para não consumir a cota de outro cenário; o limite de produção foi preservado.
+Resultado local em 30/11/2026: 101 testes automatizados, 18 testes de integração e 14 testes de navegador aprovados; TypeScript, lint e build de produção aprovados. Inclui comparação de estado preenchido antes/depois da migração e de corpos das funções, edição, persistência e destino do WhatsApp. Os cenários de cadastro usam janelas de limite de tentativas independentes no banco descartável para não consumir a cota de outro cenário; o limite de produção foi preservado.
 
-Após a confirmação manual da migração e inspeção, conferir novamente a branch, integrar preservando o histórico e acompanhar o deploy automático do projeto existente até `READY`. Só então verificar a página pública e o login, sem consultar cadastros reais.
+Na publicação, conferir novamente a branch e as suítes, integrar preservando o histórico e acompanhar o deploy automático do projeto existente até `READY`. Verificar a página pública e o login sem consultar cadastros reais. Cadastro válido, edição autenticada e navegação do WhatsApp são exercitados somente com dados sintéticos em ambiente isolado.

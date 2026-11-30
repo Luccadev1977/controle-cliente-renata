@@ -28,6 +28,10 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
       if(req.method==="POST"&&Object.hasOwn(rpc,fn)){
         if(failCommit&&fn==="adv_registrar_cliente_com_foto"){failCommit=false;return respond(503,{message:"Falha sintética de rede."});}
         const data=JSON.parse(buffer.toString());const keys=rpc[fn];
+        if(fn==='adv_registrar_cliente'||fn==='adv_registrar_cliente_com_foto'){
+          assert.equal(typeof data.p_dados.telefone,'string');
+          if(data.p_dados.telefone)assert.match(data.p_dados.telefone,/^\d{10,11}$/);
+        }
         const table=fn==="adv_storage_recolher";
         const result=await system(()=>db.query(`${table?"select * from":"select"} public.${fn}(${keys.map((_,i)=>"$"+(i+1)).join(",")})${table?"":" as result"}`,keys.map(k=>data[k])));
         return respond(200,table?result.rows:result.rows[0].result);
@@ -58,9 +62,9 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
   const post=body=>fetch(origin+"/api/cadastro",{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
   const input={nome:"Pessoa Sintética",endereco:"Rua sintética",rg:"",cpf:"",nome_social:"",filiacao:"Filiação sintética",nacionalidade:"Brasileira",cidade_nascimento:"São Paulo",tipo_caso:"administrativo",caso_juridico:"Relato jurídico sintético.",andamento_caso:""};
   await t.test("telefone ausente, vazio, fixo e celular persistem; resposta pública não expõe o número",async()=>{
-    for(const telefone of [undefined,'','(11) 2345-6789','+55 (11) 99999-0000']){
+    for(const [telefone,expected] of [[undefined,null],['',null],['(11) 2345-6789','1123456789'],['+55 (11) 99999-0000','11999990000']]){
       const envio=randomUUID();const r=await post({...input,telefone,envio});assert.equal(r.status,201);assert.deepEqual(Object.keys(await r.json()),['message']);
-      const row=(await db.query('select telefone from adv_clientes where envio_id=$1',[envio])).rows[0];assert.equal(row.telefone,telefone?telefone.replace(/\D/g,'').slice(- (telefone.includes('99999')?11:10)):null);
+      const row=(await db.query('select telefone from adv_clientes where envio_id=$1',[envio])).rows[0];assert.equal(row.telefone,expected);
     }
     const envio=randomUUID();const invalid=await post({...input,telefone:'123',envio});assert.equal(invalid.status,422);
     assert.equal((await db.query('select count(*)::int as n from adv_clientes where envio_id=$1',[envio])).rows[0].n,0);
