@@ -1,4 +1,4 @@
-import { fields, isStatus, isUuid, validateClient } from "@/lib/clientes";
+import { adminFields, isStatus, isUuid, validateAdminClient } from "@/lib/clientes";
 import { body, failure, json, problem, RequestError, route } from "@/lib/server/http";
 import { requireLawyer } from "@/lib/server/supabase";
 import { checkDatabase, tryCleanupPhotos } from "@/lib/server/client-lifecycle";
@@ -7,7 +7,7 @@ type Authorized = Awaited<ReturnType<typeof requireLawyer>>;
 type Database = Authorized["client"];
 const PAGE_SIZE = 12;
 const TIMELINE_SIZE = 10;
-const detailColumns = "id,nome,nome_social,endereco,rg,cpf,telefone,filiacao,nacionalidade,cidade_nascimento,tipo_caso,caso_juridico,andamento_caso,criado_em,status,versao,foto_path,arquivado_em";
+const detailColumns = "id,nome,nome_social,data_nascimento,acesso_meu_inss,endereco,rg,cpf,telefone,filiacao,nacionalidade,cidade_nascimento,tipo_caso,caso_juridico,andamento_caso,criado_em,status,versao,foto_path,arquivado_em";
 
 function pageIndex(value: unknown) {
   if (Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 100_000) return Number(value);
@@ -77,11 +77,11 @@ async function update(db: Database, id: string, input: Record<string, unknown>) 
     if (!isStatus(input.status)) return problem("Selecione um status válido.", 422);
     changes = { status: input.status };
   } else {
-    const { data, errors, valid } = validateClient(input, true);
+    const { data, errors, valid } = validateAdminClient(input);
     if (!valid) return json({ message: "Confira os campos indicados.", errors }, 422);
-    const changedFields = fields.filter(({ key }) => Object.hasOwn(input, key));
+    const changedFields = adminFields.filter(({ key }) => Object.hasOwn(input, key));
     if (!changedFields.length) return problem("Altere algum campo antes de salvar.", 422);
-    changes = Object.fromEntries(changedFields.map(({ key }) => [key, ["nome_social", "rg", "cpf", "telefone", "andamento_caso"].includes(key) ? data[key] || null : data[key]]));
+    changes = Object.fromEntries(changedFields.map(({ key }) => [key, ["nome_social", "data_nascimento", "acesso_meu_inss", "rg", "cpf", "telefone", "andamento_caso"].includes(key) ? data[key] || null : data[key]]));
   }
   const { data, error } = await db.from("adv_clientes").update(changes).eq("id", id)
     .eq("versao", version).select(detailColumns).maybeSingle();

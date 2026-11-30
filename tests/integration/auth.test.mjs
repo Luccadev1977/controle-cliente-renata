@@ -9,7 +9,7 @@ import {featureDatabase, asRole} from '../database-fixture.mjs';
 
 test('autenticação real Next/SDK, cookies e navegador contra Auth/Postgres isolados',async t=>{
  const db=await featureDatabase();t.after(()=>db.close());
- for(const file of ['20261107135415_clientes_documentos_fotos_arquivo.sql','20261108183508_andamento_foto_cadastro.sql','20261130151841_clientes_telefone_whatsapp.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['20261107135415_clientes_documentos_fotos_arquivo.sql','20261108183508_andamento_foto_cadastro.sql','20261130151841_clientes_telefone_whatsapp.sql','20261130164926_clientes_nascimento_acesso_inss.sql'])await db.exec(await readFile(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8'));
  const accounts=[{id:randomUUID(),oab:'123',role:'gestao'},{id:randomUUID(),oab:'456',role:'consulta'}];
  for(const a of accounts){a.email=a.oab+'@example.test';await db.query('insert into auth.users(id,email) values($1,$2)',[a.id,a.email]);await db.query("insert into public.adv_advogados(auth_user_id,nome,email_login,oab_numero,oab_uf,ativo,permissao) values($1,'Advogado Sintético',$2,$3,'SP',true,$4)",[a.id,a.email,a.oab,a.role]);}
  const clientId=randomUUID();
@@ -43,13 +43,14 @@ test('autenticação real Next/SDK, cookies e navegador contra Auth/Postgres iso
    if(url.pathname==='/rest/v1/adv_clientes'){
     if(!e||e.revoked)return send(401,{message:'Unauthorized'});
     const columns=url.searchParams.get('select').split(',');
-    const allowed=['id','nome','nome_social','endereco','rg','cpf','telefone','filiacao','nacionalidade','cidade_nascimento','tipo_caso','caso_juridico','andamento_caso','criado_em','status','versao','foto_path','arquivado_em'];
+    const allowed=['id','nome','nome_social','data_nascimento','acesso_meu_inss','endereco','rg','cpf','telefone','filiacao','nacionalidade','cidade_nascimento','tipo_caso','caso_juridico','andamento_caso','criado_em','status','versao','foto_path','arquivado_em'];
     assert(columns.every(c=>allowed.includes(c)));
+    const projection=columns.map(c=>c==='data_nascimento'?'data_nascimento::text as data_nascimento':c).join(',');
     const id=url.searchParams.get('id').replace('eq.','');let result;
-    if(req.method==='GET') result=await sqlLease(()=>asRole(db,'authenticated',e.a.id,e.sid,()=>db.query(`select ${columns.join(',')} from adv_clientes where id=$1`,[id])));
+    if(req.method==='GET') result=await sqlLease(()=>asRole(db,'authenticated',e.a.id,e.sid,()=>db.query(`select ${projection} from adv_clientes where id=$1`,[id])));
     else {
-     assert.equal(req.method,'PATCH');assert.deepEqual(Object.keys(body),['telefone']);
-     result=await sqlLease(()=>asRole(db,'authenticated',e.a.id,e.sid,()=>db.query(`update adv_clientes set telefone=$1 where id=$2 and versao=$3 returning ${columns.join(',')}`,[body.telefone,id,Number(url.searchParams.get('versao').replace('eq.',''))])));
+     assert.equal(req.method,'PATCH');const keys=Object.keys(body);assert(keys.length&&keys.every(k=>['telefone','data_nascimento','acesso_meu_inss'].includes(k)));
+     result=await sqlLease(()=>asRole(db,'authenticated',e.a.id,e.sid,()=>db.query(`update adv_clientes set ${keys.map((k,i)=>k+'=$'+(i+1)).join(',')} where id=$${keys.length+1} and versao=$${keys.length+2} returning ${projection}`,[...keys.map(k=>body[k]),id,Number(url.searchParams.get('versao').replace('eq.',''))])));
     }
     return send(200,req.headers.accept?.includes('application/vnd.pgrst.object+json')?result.rows[0]:result.rows);
    }
@@ -87,6 +88,17 @@ test('autenticação real Next/SDK, cookies e navegador contra Auth/Postgres iso
   assert.equal((await post('/api/admin/clientes',{action:'detalhes',id:clientId})).status,401);
   assert.equal((await detail(management)).telefone,null);
   assert(!logs.includes('11999990000'));assert(!logs.includes('1123456789'));
+ });
+ await t.test('API salva nascimento e acesso privado, mantém DATE sem fuso e recusa edição de Consulta',async()=>{
+  const detail=async()=>{const r=await post('/api/admin/clientes',{action:'detalhes',id:clientId},{Cookie:management});assert.equal(r.status,200);return (await r.json()).client;};
+  let row=await detail();assert.equal(row.data_nascimento,null);assert.equal(row.acesso_meu_inss,null);
+  for(const [date,status,expected] of [['29/02/2000','pendente','2000-02-29'],['10/03/1990','disponibilizado','1990-03-10'],['','',null]]){
+   const r=await post('/api/admin/clientes',{action:'editar',id:clientId,version:row.versao,data_nascimento:date,acesso_meu_inss:status},{Cookie:management});assert.equal(r.status,200);
+   row=await detail();assert.equal(row.data_nascimento,expected);assert.equal(row.acesso_meu_inss,status||null);
+  }
+  for(const changes of [{data_nascimento:'31/02/2000'},{data_nascimento:'01/01/9999'},{acesso_meu_inss:'outro'}])assert.equal((await post('/api/admin/clientes',{action:'editar',id:clientId,version:row.versao,...changes},{Cookie:management})).status,422);
+  assert.equal((await post('/api/admin/clientes',{action:'editar',id:clientId,version:row.versao,acesso_meu_inss:'disponibilizado'},{Cookie:consultation})).status,403);
+  assert(!logs.includes('2000-02-29'));assert(!logs.includes('1990-03-10'));assert(!logs.includes('disponibilizado'));
  });
  await t.test('senha incorreta não apaga sessão válida; JWT expirado renova pelo SDK',async()=>{
   const failed=await post('/api/admin/sessao',{oab:'123',uf:'SP',senha:'incorreta'},{Cookie:management});assert.equal(failed.status,401);assert.equal(failed.headers.getSetCookie().length,0);

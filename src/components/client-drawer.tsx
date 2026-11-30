@@ -1,20 +1,21 @@
 "use client";
 
-import { Archive, ArchiveRestore, CircleCheck, Clock3, FileText, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Trash2, UserRound, X } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarDays, CircleCheck, Clock3, FileText, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, clientPath, errorMessage, type ClientActionResult } from "@/lib/api";
-import { brDateTime, caseLabel, fields, isStatus, maskCpf, statusLabel, statusOptions, validateClient, type Client, type ClientInput, type ClientRow, type Field, type FieldErrors, type History, type Note, type Status } from "@/lib/clientes";
+import { adminFields, brDateTime, caseLabel, fields, inssLabel, isStatus, maskCpf, statusLabel, statusOptions, validateAdminClient, type AdminClientInput, type Client, type ClientRow, type Field, type FieldErrors, type History, type Note, type Status } from "@/lib/clientes";
 import { ClientFields } from "./client-fields";
 import { StatusBadge } from "./status-badge";
 import { ClientPhotoEditor } from "./client-photo-editor";
 import { ConfirmationDialog } from "./confirmation-dialog";
 import { maskPhone, normalizePhone, whatsappUrl } from '@/lib/phone';
+import { displayBirthDate } from '@/lib/birth-date';
 
 type Timeline<T> = { items: T[]; more: boolean; page: number };
 type Details = { client: Client; notes: Timeline<Note>; history: Timeline<History>; canDelete: boolean };
 
-function editableValues(client: Client): ClientInput {
-  return Object.fromEntries(fields.map(({ key }) => [key, key === "cpf" ? maskCpf(client.cpf ?? "") : key === 'telefone' ? maskPhone(client.telefone ?? '') : client[key] ?? ""])) as ClientInput;
+function editableValues(client: Client): AdminClientInput {
+  return Object.fromEntries(adminFields.map(({ key }) => [key, key === "cpf" ? maskCpf(client.cpf ?? "") : key === 'telefone' ? maskPhone(client.telefone ?? '') : key === 'data_nascimento' ? displayBirthDate(client.data_nascimento) : client[key] ?? ""])) as AdminClientInput;
 }
 
 export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onCompleted }: {
@@ -29,8 +30,8 @@ export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onComple
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [success, setSuccess] = useState("");
-  const [editing, setEditing] = useState<ClientInput>();
-  const [editingFields, setEditingFields] = useState<Field[]>(fields.map(({ key }) => key));
+  const [editing, setEditing] = useState<AdminClientInput>();
+  const [editingFields, setEditingFields] = useState<Field[]>(adminFields.map(({ key }) => key));
   const [editLocation, setEditLocation] = useState<"personal" | "type" | "progress">("personal");
   const [confirmation, setConfirmation] = useState<"arquivar" | "restaurar" | "excluir">();
   const deletionAttempt = useRef<string | null>(null);
@@ -155,13 +156,13 @@ export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onComple
     event.preventDefault();
     if (!client || !editing) return;
     const original = editableValues(client);
-    const changed = fields.filter(({ key }) => editingFields.includes(key) && (editing[key] !== original[key] || (editLocation === "type" && !editing.tipo_caso)));
+    const changed = adminFields.filter(({ key }) => editingFields.includes(key) && (editing[key] !== original[key] || (editLocation === "type" && !editing.tipo_caso)));
     if (!changed.length) { setEditing(undefined); return; }
     const changes = Object.fromEntries(changed.map(({ key }) => [key, editing[key]]));
-    const result = validateClient(changes, true);
+    const result = validateAdminClient(changes);
     setErrors(result.errors);
     if (!result.valid) {
-      const first = fields.find(({ key }) => result.errors[key]);
+      const first = adminFields.find(({ key }) => result.errors[key]);
       if (first) requestAnimationFrame(() => document.getElementById(`editar-${first.key}`)?.focus());
       return;
     }
@@ -208,16 +209,23 @@ export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onComple
         </form>}
         <section className="drawer-section" aria-labelledby="details-personal">
           <div className="drawer-section-title"><h3 id="details-personal"><UserRound size={18} aria-hidden="true" /> Informações pessoais</h3>
-            {canEdit && !editing && <button className="button secondary" disabled={busy || loading || conflict} onClick={() => beginEdit(fields.filter(({ key }) => key !== "andamento_caso").map(({ key }) => key))}><Pencil size={15} aria-hidden="true" /> Editar</button>}</div>
+            {canEdit && !editing && <button className="button secondary" disabled={busy || loading || conflict} onClick={() => beginEdit(adminFields.filter(({ key }) => key !== "andamento_caso").map(({ key }) => key))}><Pencil size={15} aria-hidden="true" /> Editar</button>}</div>
           {editing && editLocation === "personal" ? editForm : <dl className="detail-grid">{fields.filter(({ key }) => key !== "caso_juridico" && key !== "tipo_caso" && key !== "andamento_caso").map(({ key, label }) =>
-            <div className={key === "endereco" ? "field-wide" : ""} key={key}><dt>{key === 'telefone' && <Phone size={14} aria-hidden="true" />} {label}</dt><dd className={key === 'telefone' ? 'phone-contact' : undefined}>
-              <span>{(key === "cpf" && /^\d{11}$/.test(client.cpf ?? "") ? maskCpf(client.cpf ?? "") : key === 'telefone' && normalizePhone(client.telefone || '') ? maskPhone(client.telefone || '') : client[key]) || "Não informado"}</span>
+            <div className={key === "endereco" ? "field-wide" : ""} key={key}><dt>{key === 'telefone' && <Phone size={14} aria-hidden="true" />}{key === 'data_nascimento' && <CalendarDays size={14} aria-hidden="true" />} {label}</dt><dd className={key === 'telefone' ? 'phone-contact' : key === 'data_nascimento' ? 'birth-date-detail' : undefined}>
+              <span>{(key === "cpf" && /^\d{11}$/.test(client.cpf ?? "") ? maskCpf(client.cpf ?? "") : key === 'telefone' && normalizePhone(client.telefone || '') ? maskPhone(client.telefone || '') : key === 'data_nascimento' ? displayBirthDate(client.data_nascimento) : client[key]) || "Não informado"}</span>
+              {canEdit && !editing && key === 'data_nascimento' && <button type="button" className="text-button document-action" disabled={busy || loading || conflict}
+                onClick={() => beginEdit(['data_nascimento'])}>{client.data_nascimento ? 'Editar data de nascimento' : 'Adicionar data de nascimento'}</button>}
               {canEdit && !editing && key === 'telefone' && <button type="button" className="text-button document-action" disabled={busy || loading || conflict}
                 onClick={() => beginEdit(['telefone'])}>{client.telefone ? 'Editar telefone' : 'Adicionar telefone'}</button>}
               {key === 'telefone' && whatsapp && <a className="text-button document-action" href={whatsapp} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><MessageCircle size={15} aria-hidden="true" /> Conversar no WhatsApp</a>}
               {canEdit && !editing && (key === "rg" || key === "cpf") && <button type="button" className="text-button document-action" disabled={busy || loading || conflict}
                 aria-label={`${client[key] ? "Editar" : "Adicionar"} ${label}`} onClick={() => beginEdit([key])}>{client[key] ? "Editar" : "Adicionar"}</button>}
             </dd></div>)}</dl>}
+          {(!editing || editLocation !== 'personal') && <div className="inss-access" aria-labelledby="details-inss">
+            <h4 id="details-inss">Acesso ao Meu INSS</h4>
+            <p>{client.acesso_meu_inss ? inssLabel[client.acesso_meu_inss] || 'Não informado' : 'Não informado'}</p>
+            {canEdit && !editing && <button type="button" className="text-button" disabled={busy || loading || conflict} onClick={() => beginEdit(['acesso_meu_inss'])}>Editar acesso ao Meu INSS</button>}
+          </div>}
         </section>
         <section className="drawer-section">
           <div className="drawer-section-title"><h3>Tipo de caso jurídico</h3>{canEdit && !editing && <button type="button" className="button secondary" disabled={busy || loading || conflict} onClick={() => beginEdit(["tipo_caso"], "type")}>{client.tipo_caso ? "Alterar tipo" : "Adicionar classificação"}</button>}</div>
@@ -276,7 +284,7 @@ function describe(item: History) {
   if (item.acao !== "atualizacao") return "Atividade registrada";
   const { status_anterior: before, status_novo: after, campos } = item.detalhes ?? {};
   if (isStatus(before) && isStatus(after)) return `Status alterado de ${statusLabel[before]} para ${statusLabel[after]}`;
-  const labels = Array.isArray(campos) ? campos.map((key) => fields.find((field) => field.key === key)?.label).filter(Boolean) : [];
+  const labels = Array.isArray(campos) ? campos.map((key) => adminFields.find((field) => field.key === key)?.label).filter(Boolean) : [];
   return labels?.length ? `Cadastro editado · ${labels.join(", ")}` : "Cadastro atualizado";
 }
 

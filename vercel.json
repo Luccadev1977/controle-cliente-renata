@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "feat/atualizacao-clientes": false,
       "codex/foto-andamento": false,
-      "codex/telefone-whatsapp": false
+      "codex/telefone-whatsapp": false,
+      "codex/nascimento-meu-inss": false
     }
   },
   "crons": [

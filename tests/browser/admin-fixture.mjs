@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-export async function adminFixture(page, { missingDocuments = true, canDelete = false } = {}) {
+export async function adminFixture(page, { missingDocuments = true, canDelete = false, permission = 'gestao' } = {}) {
   const image = await sharp({ create: { width: 60, height: 80, channels: 3, background: "#a1b5c4" } }).png().toBuffer();
   const row = {
     id: "10000000-0000-4000-8000-000000000001", nome: "Cliente Sintética", criado_em: "2026-01-01T12:00:00Z",
@@ -9,11 +9,11 @@ export async function adminFixture(page, { missingDocuments = true, canDelete = 
   const state = {
     authenticated: false, exists: true, canDelete, deletionPending: false, photoSaves: 0, photoRemovals: 0, archiveCalls: 0, deletionCalls: 0,
     client: { ...row, nome_social: null, endereco: "Endereço sintético", rg: missingDocuments ? null : "RG-TESTE", cpf: missingDocuments ? null : "52998224725",
-      telefone: null, filiacao: "Filiação sintética", nacionalidade: "Brasileira", cidade_nascimento: "São Paulo", caso_juridico: "Relato jurídico completo de teste.", andamento_caso: null, foto_path: null, versao: 0 },
+      telefone: null, data_nascimento: null, acesso_meu_inss: null, filiacao: "Filiação sintética", nacionalidade: "Brasileira", cidade_nascimento: "São Paulo", caso_juridico: "Relato jurídico completo de teste.", andamento_caso: null, foto_path: null, versao: 0 },
     notes: [],
     history: [{ id: "cadastro", acao: "cadastro", advogado_nome: null, criado_em: row.criado_em, detalhes: {} }],
   };
-  const lawyer = { nome: "Advogada de Teste", oab_numero: "123", oab_uf: "SP", permissao: "gestao" };
+  const lawyer = { nome: "Advogada de Teste", oab_numero: "123", oab_uf: "SP", permissao: permission };
   function event(action, details = {}) {
     state.history.unshift({ id: String(state.history.length), acao: action, advogado_nome: lawyer.nome, criado_em: row.criado_em, detalhes: details });
   }
@@ -35,7 +35,8 @@ export async function adminFixture(page, { missingDocuments = true, canDelete = 
       } } });
     }
     if (data.action === "editar") {
-      const changed = ["nome","nome_social","endereco","rg","cpf","telefone","filiacao","nacionalidade","cidade_nascimento","tipo_caso","caso_juridico","andamento_caso"].filter((key) => Object.hasOwn(data,key));
+      if(permission!=='gestao') return route.fulfill({status:403,json:{message:'Perfil somente consulta.'}});
+      const changed = ["nome","nome_social","data_nascimento","acesso_meu_inss","endereco","rg","cpf","telefone","filiacao","nacionalidade","cidade_nascimento","tipo_caso","caso_juridico","andamento_caso"].filter((key) => Object.hasOwn(data,key));
       for (const key of changed) state.client[key] = data[key] || null;
       state.client.versao++;
       event("atualizacao", { campos: changed });
