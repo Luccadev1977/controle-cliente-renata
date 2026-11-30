@@ -1,6 +1,6 @@
 # Data de nascimento e acesso ao Meu INSS
 
-Implementação na branch `codex/nascimento-meu-inss`. A migração de produção ainda depende de revisão e execução manual pelo responsável. Não integrar à `main` nem publicar esta versão antes da confirmação. A branch está configurada sem deploy automático na Vercel; o site atual permanece na versão de telefone.
+Implementação desenvolvida na branch `codex/nascimento-meu-inss`. O responsável confirmou em 30/11/2026 a execução manual da migração em produção e a inspeção pós-migração com `Success. No rows returned — 0 rows`. A publicação foi autorizada na `main`, preservando o histórico e utilizando o projeto Vercel existente. O deploy e a aplicação não executam migrações.
 
 ## Modelo e privacidade
 
@@ -11,13 +11,13 @@ Implementação na branch `codex/nascimento-meu-inss`. A migração de produçã
 
 ## Conferência anterior à implementação
 
-Em 30/11/2026 foram consultados somente catálogos de produção no projeto `srvzdpkaqnxvydxinfco`. Não existiam colunas de nascimento ou INSS em `adv_clientes`; as funções correspondiam à versão após a migração de telefone, com RLS ativo. Nenhum cadastro, conta ou objeto de fotografia foi consultado. A migração nova não foi executada em produção.
+Antes da implementação, em 30/11/2026, foram consultados somente catálogos de produção no projeto `srvzdpkaqnxvydxinfco`. Não existiam colunas de nascimento ou INSS em `adv_clientes`; as funções correspondiam à versão após a migração de telefone, com RLS ativo. Nenhum cadastro, conta ou objeto de fotografia foi consultado. A execução posterior da migração e a inspeção sem pendências foram realizadas manualmente e confirmadas pelo responsável.
 
-## Revisão e execução manual
+## Migração já confirmada
 
-1. Revise `supabase/migrations/20261130164926_clientes_nascimento_acesso_inss.sql` e execute o arquivo inteiro **uma única vez**, somente após sua aprovação no SQL Editor do projeto existente. Não reaplique as migrações anteriores. A aplicação e a Vercel não executam esse SQL.
-2. Execute o arquivo inteiro `supabase/conferir-nascimento-inss-pendencias.sql`. É um único SELECT somente leitura, com `item`, `ok`, `detalhe`, retornando apenas pendências. Zero linhas indica que os itens de compatibilidade e segurança conferidos estão presentes.
-3. Confirme o resultado antes de integrar à `main` e publicar no projeto Vercel existente. Não há nova variável de ambiente. A conexão Git da Vercel foi observada com o nome antigo do proprietário (`Luk41400`), enquanto o repositório atual é `Luccadev1977/controle-cliente-renata`; o disparo automático precisa ser conferido na publicação.
+- `supabase/migrations/20261130164926_clientes_nascimento_acesso_inss.sql` está mantida no histórico e já foi aplicada manualmente. **Não reaplicar essa migração nem as anteriores no ambiente atual.** A aplicação e a Vercel não executam esse SQL.
+- `supabase/conferir-nascimento-inss-pendencias.sql` é um único SELECT somente leitura, com `item`, `ok`, `detalhe`, retornando apenas pendências. O responsável confirmou zero linhas, indicando que os itens de compatibilidade e segurança conferidos estão presentes.
+- Não há nova variável de ambiente. A conexão Git da Vercel foi observada com o nome antigo do proprietário (`Luk41400`), enquanto o repositório atual é `Luccadev1977/controle-cliente-renata`. Conferir o disparo automático após o merge; se necessário, acionar o deploy autenticado do commit integrado no mesmo projeto e informar a pendência da conexão Git.
 
 O SQL inclui pré-verificações de versão/corpos das funções, RLS e permissões. Reutiliza as colunas canônicas se já forem compatíveis; diante de outra coluna possivelmente equivalente, tipo incompatível ou restrição preexistente, interrompe para revisão em vez de converter ou duplicar dados. A inspeção de produção confirmou a ausência dessas colunas nesta preparação.
 
@@ -32,7 +32,7 @@ npm test
 npm run typecheck
 npm run lint
 npm run build
-npm run test:browser -- --workers=2
+npm run test:browser -- --workers=1
 npm run test:integration
 ```
 
@@ -40,4 +40,4 @@ Os testes usam dados sintéticos e PostgreSQL descartável. Incluem cadastro com
 
 O navegador cobre 390 e 1280 px, locale `en-US`, fuso `Pacific/Honolulu`, formato brasileiro independente da configuração do navegador, acionamento do calendário nativo por toque/clique e sincronização da data selecionada. São emulações no Edge instalado, não testes em dispositivos físicos ou em todos os navegadores móveis. Cadastro e edição positivos não são testados em produção.
 
-Resultado em 30/11/2026: 111 testes automatizados, 20 testes de integração e 17 testes de navegador aprovados; TypeScript, lint e build de produção aprovados. Nenhuma migração foi executada em produção, nenhum cadastro real foi usado e a publicação desta versão permanece pendente da confirmação manual.
+Resultado em 30/11/2026: 111 testes automatizados, 20 testes de integração e 17 testes de navegador aprovados; TypeScript, lint e build de produção aprovados. Na verificação de publicação, a suíte de navegador passou sequencialmente, com as mesmas asserções, após timeouts na execução paralela. Os testes não consultam cadastros reais nem executam migrações em produção. Na publicação, acompanhar o commit integrado até `READY` e conferir formulário público e login anonimamente, sem inserir dados ou entrar em cadastros reais.
