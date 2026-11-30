@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, CircleCheck, Clock3, FileText, LoaderCircle, Pencil, Plus, Trash2, UserRound, X } from "lucide-react";
+import { Archive, ArchiveRestore, CircleCheck, Clock3, FileText, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, clientPath, errorMessage, type ClientActionResult } from "@/lib/api";
 import { brDateTime, caseLabel, fields, isStatus, maskCpf, statusLabel, statusOptions, validateClient, type Client, type ClientInput, type ClientRow, type Field, type FieldErrors, type History, type Note, type Status } from "@/lib/clientes";
@@ -8,12 +8,13 @@ import { ClientFields } from "./client-fields";
 import { StatusBadge } from "./status-badge";
 import { ClientPhotoEditor } from "./client-photo-editor";
 import { ConfirmationDialog } from "./confirmation-dialog";
+import { maskPhone, normalizePhone, whatsappUrl } from '@/lib/phone';
 
 type Timeline<T> = { items: T[]; more: boolean; page: number };
 type Details = { client: Client; notes: Timeline<Note>; history: Timeline<History>; canDelete: boolean };
 
 function editableValues(client: Client): ClientInput {
-  return Object.fromEntries(fields.map(({ key }) => [key, key === "cpf" ? maskCpf(client.cpf ?? "") : client[key] ?? ""])) as ClientInput;
+  return Object.fromEntries(fields.map(({ key }) => [key, key === "cpf" ? maskCpf(client.cpf ?? "") : key === 'telefone' ? maskPhone(client.telefone ?? '') : client[key] ?? ""])) as ClientInput;
 }
 
 export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onCompleted }: {
@@ -122,6 +123,7 @@ export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onComple
   }
 
   const client = detail?.client;
+  const whatsapp = whatsappUrl(client?.telefone);
   function beginEdit(names: Field[], location: "personal" | "type" | "progress" = "personal") {
     if (!client || busy || loading) return;
     setErrors({});
@@ -208,8 +210,11 @@ export function ClientDrawer({ row, canEdit, onClose, onChange, onExit, onComple
           <div className="drawer-section-title"><h3 id="details-personal"><UserRound size={18} aria-hidden="true" /> Informações pessoais</h3>
             {canEdit && !editing && <button className="button secondary" disabled={busy || loading || conflict} onClick={() => beginEdit(fields.filter(({ key }) => key !== "andamento_caso").map(({ key }) => key))}><Pencil size={15} aria-hidden="true" /> Editar</button>}</div>
           {editing && editLocation === "personal" ? editForm : <dl className="detail-grid">{fields.filter(({ key }) => key !== "caso_juridico" && key !== "tipo_caso" && key !== "andamento_caso").map(({ key, label }) =>
-            <div className={key === "endereco" ? "field-wide" : ""} key={key}><dt>{label}</dt><dd>
-              <span>{(key === "cpf" && /^\d{11}$/.test(client.cpf ?? "") ? maskCpf(client.cpf ?? "") : client[key]) || "Não informado"}</span>
+            <div className={key === "endereco" ? "field-wide" : ""} key={key}><dt>{key === 'telefone' && <Phone size={14} aria-hidden="true" />} {label}</dt><dd className={key === 'telefone' ? 'phone-contact' : undefined}>
+              <span>{(key === "cpf" && /^\d{11}$/.test(client.cpf ?? "") ? maskCpf(client.cpf ?? "") : key === 'telefone' && normalizePhone(client.telefone || '') ? maskPhone(client.telefone || '') : client[key]) || "Não informado"}</span>
+              {canEdit && !editing && key === 'telefone' && <button type="button" className="text-button document-action" disabled={busy || loading || conflict}
+                onClick={() => beginEdit(['telefone'])}>{client.telefone ? 'Editar telefone' : 'Adicionar telefone'}</button>}
+              {key === 'telefone' && whatsapp && <a className="text-button document-action" href={whatsapp} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><MessageCircle size={15} aria-hidden="true" /> Conversar no WhatsApp</a>}
               {canEdit && !editing && (key === "rg" || key === "cpf") && <button type="button" className="text-button document-action" disabled={busy || loading || conflict}
                 aria-label={`${client[key] ? "Editar" : "Adicionar"} ${label}`} onClick={() => beginEdit([key])}>{client[key] ? "Editar" : "Adicionar"}</button>}
             </dd></div>)}</dl>}

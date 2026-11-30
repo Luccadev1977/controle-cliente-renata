@@ -12,12 +12,12 @@ test("CPF com máscara e dígitos verificadores", () => {
 });
 
 test("validação preserva os formatos de RG e exige classificação", () => {
-  assert.equal(fields.length, 11);
+  assert.equal(fields.length, 12);
   const empty = validateClient(emptyClient());
   assert.equal(Object.keys(empty.errors).length, 7);
   assert.equal(maskRg("12345678x"), "12.345.678-X");
   assert.equal(maskRg("MG-123456"), "MG-123456");
-  const data = { ...Object.fromEntries(fields.map(({ key }) => [key, "Exemplo sintético"])), cpf: "529.982.247-25", nome_social: "", tipo_caso: "administrativo" };
+  const data = { ...Object.fromEntries(fields.map(({ key }) => [key, "Exemplo sintético"])), cpf: "529.982.247-25", telefone: "", nome_social: "", tipo_caso: "administrativo" };
   assert.equal(validateClient(data).data.cpf, "52998224725");
   assert.equal(validateClient(data).valid, true);
   assert.equal(validateClient({ ...data, caso_juridico: "x".repeat(12001) }).valid, false);

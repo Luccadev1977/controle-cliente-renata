@@ -1,6 +1,7 @@
 "use client";
 
 import { caseLabel, caseOptions, fields, maskCpf, maskRg, type ClientInput, type Field, type FieldErrors } from "@/lib/clientes";
+import { maskPhone } from '@/lib/phone';
 
 export function ClientFields({ names, values, errors, onChange, prefix }: {
   names: Field[];
@@ -34,9 +35,9 @@ export function ClientFields({ names, values, errors, onChange, prefix }: {
       {help && <p id={`${id}-help`} className="field-help">{help}</p>}
       {key === "caso_juridico" || key === "andamento_caso"
         ? <textarea {...control} rows={6} onChange={(event) => onChange(key, event.target.value)} />
-        : <input {...control} inputMode={key === "cpf" ? "numeric" : undefined}
+        : <input {...control} type={key === 'telefone' ? 'tel' : 'text'} inputMode={key === "cpf" ? "numeric" : key === 'telefone' ? 'tel' : undefined}
             onBlur={key === "rg" ? () => onChange(key, maskRg(values[key].trim())) : undefined}
-            onChange={(event) => onChange(key, key === "cpf" ? maskCpf(event.target.value) : event.target.value)} />}
+            onChange={(event) => onChange(key, key === "cpf" ? maskCpf(event.target.value) : key === 'telefone' ? maskPhone(event.target.value) : event.target.value)} />}
       {errors[key] && <p id={`${id}-error`} className="field-error">{errors[key]}</p>}
     </div>;
   });

@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "feat/atualizacao-clientes": false,
-      "codex/foto-andamento": false
+      "codex/foto-andamento": false,
+      "codex/telefone-whatsapp": false
     }
   },
   "crons": [
