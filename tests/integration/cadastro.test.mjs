@@ -11,7 +11,7 @@ import { featureDatabase, asRole } from "../database-fixture.mjs";
 // sintéticos e PostgreSQL descartável; não carrega credenciais ou dados reais.
 test("API real de cadastro com foto e andamento contra Supabase HTTP sintético",async t=>{
   const db=await featureDatabase();t.after(()=>db.close());
-  for(const name of ["20261107135415_clientes_documentos_fotos_arquivo.sql","20261108183508_andamento_foto_cadastro.sql","20261130151841_clientes_telefone_whatsapp.sql"])await db.exec(await readFile(new URL("../../supabase/migrations/"+name,import.meta.url),"utf8"));
+  for(const name of ["20261107135415_clientes_documentos_fotos_arquivo.sql","20261108183508_andamento_foto_cadastro.sql","20261130151841_clientes_telefone_whatsapp.sql","20261130164926_clientes_nascimento_acesso_inss.sql"])await db.exec(await readFile(new URL("../../supabase/migrations/"+name,import.meta.url),"utf8"));
   // Cada cenário tem sua própria janela de tentativas no banco descartável.
   t.beforeEach(()=>db.exec('truncate renata_privado.tentativas'));
   // PGlite tem uma sessão: não sobrepor papéis/JWT entre conexões HTTP.
@@ -31,6 +31,8 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
         if(fn==='adv_registrar_cliente'||fn==='adv_registrar_cliente_com_foto'){
           assert.equal(typeof data.p_dados.telefone,'string');
           if(data.p_dados.telefone)assert.match(data.p_dados.telefone,/^\d{10,11}$/);
+          assert(!Object.hasOwn(data.p_dados,'acesso_meu_inss'));
+          if(data.p_dados.data_nascimento)assert.match(data.p_dados.data_nascimento,/^\d{4}-\d{2}-\d{2}$/);
         }
         const table=fn==="adv_storage_recolher";
         const result=await system(()=>db.query(`${table?"select * from":"select"} public.${fn}(${keys.map((_,i)=>"$"+(i+1)).join(",")})${table?"":" as result"}`,keys.map(k=>data[k])));
@@ -68,6 +70,22 @@ test("API real de cadastro com foto e andamento contra Supabase HTTP sintético"
     }
     const envio=randomUUID();const invalid=await post({...input,telefone:'123',envio});assert.equal(invalid.status,422);
     assert.equal((await db.query('select count(*)::int as n from adv_clientes where envio_id=$1',[envio])).rows[0].n,0);
+  });
+  await t.test('cadastro público grava nascimento opcional com/sem foto e recusa status privado ou data inválida',async()=>{
+    const photo=(await sharp({create:{width:30,height:40,channels:3,background:'#abcabc'}}).png().toBuffer()).toString('base64');
+    const previousUploads=uploadCalls;
+    for(const image of [undefined,photo]) for(const [date,expected] of [[undefined,null],['',null],['29/02/2000','2000-02-29']]){
+      let path;await db.exec('begin');
+      try{
+        const envio=randomUUID();const r=await post({...input,envio,image,data_nascimento:date});assert.equal(r.status,201);assert.deepEqual(Object.keys(await r.json()),['message']);
+        const row=(await db.query('select data_nascimento::text as nascimento,acesso_meu_inss,foto_path from adv_clientes where envio_id=$1',[envio])).rows[0];path=row.foto_path;
+        assert.equal(row.nascimento,expected);assert.equal(row.acesso_meu_inss,null);assert.equal(Boolean(row.foto_path),Boolean(image));
+      }finally{await db.exec('rollback');if(path)blobs.delete(path);}
+    }
+    for(const changes of [{data_nascimento:'31/02/2000'},{data_nascimento:'9999-01-01'},{acesso_meu_inss:'disponibilizado'}]){
+      const envio=randomUUID();const r=await post({...input,envio,...changes});assert.equal(r.status,422);assert.equal((await db.query('select count(*)::int as n from adv_clientes where envio_id=$1',[envio])).rows[0].n,0);
+    }
+    uploadCalls=previousUploads;
   });
   await t.test("sem foto, texto extenso e parágrafos persistem sem truncamento",async()=>{
     for(const text of ["","Curto.","  Primeiro.\n\n"+"Atualização. ".repeat(30000)+"\nÚltimo.\n"]){const envio=randomUUID();const r=await post({...input,envio,andamento_caso:text});assert.equal(r.status,201);const row=(await db.query("select foto_path,andamento_caso from adv_clientes where envio_id=$1",[envio])).rows[0];assert.equal(row.andamento_caso,text||null);assert.equal(row.foto_path,null);assert.equal(blobs.size,0);}

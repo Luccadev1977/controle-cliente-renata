@@ -213,9 +213,17 @@ tr:hover td { background: #fafbfd; }
 .radio-options label:has(:checked) { border-color: #8c713d; background: #f5efe6; }
 .radio-options input { accent-color: var(--navy); width: 18px; height: 18px; }
 .document-action { margin-left: 10px; font-size: .8rem; }
+.birth-date-control { display: flex; gap: 8px; min-width: 0; }
+.birth-date-control > input { flex: 1; min-width: 0; }
+.field .birth-calendar { position: relative; display: flex; align-items: center; justify-content: center; width: 46px; min-width: 46px; height: 46px; margin: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--navy); background: #fcfdff; }
+.field .birth-calendar-native { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.birth-calendar:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.inss-access { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+.inss-access h4 { font-size: .9rem; margin-bottom: 6px; }
+.inss-access p { color: var(--muted); font-size: .85rem; }
 .detail-grid dt:has(svg) { display: flex; align-items: center; gap: 5px; }
-.phone-contact { display: flex; flex-direction: column; align-items: flex-start; }
-.phone-contact .document-action { margin-left: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.phone-contact, .birth-date-detail { display: flex; flex-direction: column; align-items: flex-start; }
+.phone-contact .document-action, .birth-date-detail .document-action { margin-left: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 .client-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .client-tabs button { display: flex; gap: 9px; align-items: center; padding: 10px 13px; border-radius: 8px; border: 1px solid var(--line); background: white; font-weight: 650; }
 .client-tabs button[aria-pressed="true"] { background: var(--navy); color: white; border-color: var(--navy); }

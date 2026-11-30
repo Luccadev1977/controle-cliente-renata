@@ -11,6 +11,7 @@ async function register(request: Request) {
   try {
     // Limite técnico do corpo HTTP; o campo de andamento não tem limite próprio.
     const input = await body(request, 3_500_000);
+    if (Object.hasOwn(input, 'acesso_meu_inss')) return problem('O cadastro público não aceita alterações administrativas.', 422);
     const { data, errors, valid } = validateClient(input);
     const envio = input.envio;
     if (!valid) return json({ message: "Confira os campos indicados.", errors }, 422);

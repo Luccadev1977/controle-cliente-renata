@@ -1,4 +1,9 @@
 import { normalizePhone } from './phone.ts';
+import { normalizeBirthDate } from './birth-date.ts';
+
+export const inssOptions = ['pendente', 'disponibilizado'] as const;
+export type InssAccess = (typeof inssOptions)[number];
+export const inssLabel: Record<InssAccess, string> = { pendente: 'Acesso pendente', disponibilizado: 'Acesso disponibilizado pelo cliente' };
 
 export const statusOptions = ["novo", "em_andamento", "concluido"] as const;
 export type Status = (typeof statusOptions)[number];
@@ -10,6 +15,7 @@ export const caseLabel: Record<CaseType, string> = { administrativo: "Administra
 export const fields = [
   { key: "nome", label: "Nome completo", min: 2, limit: 200, required: true, placeholder: "Como consta no documento", autocomplete: "name" },
   { key: "nome_social", label: "Nome Social", min: 0, limit: 200, required: false, placeholder: "Como prefere ser chamado(a)", autocomplete: "nickname" },
+  { key: "data_nascimento", label: "Data de nascimento", min: 0, limit: 10, required: false, placeholder: "DD/MM/AAAA", autocomplete: "bday" },
   { key: "endereco", label: "Endereço", min: 5, limit: 500, required: true, placeholder: "Rua, número, complemento, bairro, cidade, UF e CEP", autocomplete: "street-address" },
   { key: "rg", label: "RG", min: 3, limit: 35, required: false, placeholder: "Número do documento", autocomplete: "off" },
   { key: "cpf", label: "CPF", min: 0, limit: 14, required: false, placeholder: "000.000.000-00", autocomplete: "off" },
@@ -22,13 +28,19 @@ export const fields = [
   { key: "andamento_caso", label: "Andamento do caso", min: 0, limit: null, required: false, placeholder: "Descreva o andamento do caso...", autocomplete: "off" },
 ] as const;
 
-export type Field = (typeof fields)[number]["key"];
-export type ClientInput = Record<Field, string>;
+export const adminFields = [...fields,
+  { key: 'acesso_meu_inss', label: 'Acesso ao Meu INSS', min: 0, limit: 20, required: false, placeholder: '', autocomplete: 'off' },
+] as const;
+export type PublicField = (typeof fields)[number]["key"];
+export type Field = (typeof adminFields)[number]["key"];
+export type ClientInput = Record<PublicField, string>;
+export type AdminClientInput = ClientInput & { acesso_meu_inss: string };
 export type FieldErrors = Partial<Record<Field, string>>;
 export type ClientRow = Pick<ClientInput, "nome"> & {
   id: string; criado_em: string; status: Status; tipo_caso: CaseType | null; arquivado_em: string | null; tem_foto: boolean;
 };
-export type Client = ClientRow & Omit<ClientInput, "nome" | "nome_social" | "rg" | "cpf" | "telefone" | "tipo_caso" | "andamento_caso"> & {
+export type Client = ClientRow & Omit<ClientInput, "nome" | "nome_social" | "data_nascimento" | "rg" | "cpf" | "telefone" | "tipo_caso" | "andamento_caso"> & {
+  data_nascimento: string | null; acesso_meu_inss: InssAccess | null;
   nome_social: string | null; rg: string | null; cpf: string | null; telefone: string | null; andamento_caso: string | null; versao: number; foto_path: string | null;
 };
 export type Lawyer = { nome: string; oab_numero: string; oab_uf: string; permissao: "consulta" | "gestao" };
@@ -101,6 +113,10 @@ export function validateClient(input: Record<string, unknown>, partial = false) 
         errors[key] = "Informe um CPF válido com 11 dígitos.";
       }
       data[key] = digits;
+    } else if (key === 'data_nascimento') {
+      const date = normalizeBirthDate(value);
+      if (date === null) errors[key] = 'Informe uma data válida em DD/MM/AAAA, que não seja futura.';
+      else data[key] = date;
     } else if (key === "telefone") {
       const phone = normalizePhone(value);
       if (phone === null) errors[key] = "Informe um telefone brasileiro válido com DDD, fixo ou celular.";
@@ -110,6 +126,19 @@ export function validateClient(input: Record<string, unknown>, partial = false) 
     }
   }
   return { data, errors, valid: Object.keys(errors).length === 0 };
+}
+
+export function validateAdminClient(input: Record<string, unknown>) {
+  const result = validateClient(input, true);
+  const data: AdminClientInput = { ...result.data, acesso_meu_inss: '' };
+  if (Object.hasOwn(input, 'acesso_meu_inss')) {
+    const value = input.acesso_meu_inss;
+    if (value != null && value !== '') {
+      if (typeof value !== 'string' || !inssOptions.some(option => option === value)) result.errors.acesso_meu_inss = 'Selecione uma das opções de acesso.';
+      else data.acesso_meu_inss = value;
+    }
+  }
+  return { data, errors: result.errors, valid: Object.keys(result.errors).length === 0 };
 }
 
 export const brDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "America/Sao_Paulo" });

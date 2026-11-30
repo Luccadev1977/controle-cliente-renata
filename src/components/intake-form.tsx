@@ -10,7 +10,7 @@ import { PhotoDraft, usePhotoDraft } from "./photo-draft";
 import { photoBase64 } from "@/lib/photo-crop";
 
 const sections = [
-  { id: "01", title: "Identificação", icon: UserRound, names: ["tipo_caso", "nome", "nome_social", "rg", "cpf", "telefone"] },
+  { id: "01", title: "Identificação", icon: UserRound, names: ["tipo_caso", "nome", "nome_social", "data_nascimento", "rg", "cpf", "telefone"] },
   { id: "02", title: "Endereço e origem", icon: MapPin, names: ["endereco", "filiacao", "nacionalidade", "cidade_nascimento"] },
   { id: "03", title: "Sobre o seu caso", icon: FileText, names: ["caso_juridico", "andamento_caso"] },
 ] satisfies { id: string; title: string; icon: typeof UserRound; names: Field[] }[];
